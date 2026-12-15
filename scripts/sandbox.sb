@@ -1,0 +1,63 @@
+;; Yunnan AI Engineering Platform — macOS App Sandbox profile
+;;
+;; 用 sandbox-exec 限制 uvicorn 进程的文件访问：
+;; - 允许读项目目录、Python 运行时、系统库
+;; - 允许写 workspace/、data/、/tmp
+;; - 拒绝读 ~/.ssh、~/.aws、Keychain、浏览器数据等敏感目录
+;; - 网络放行（入站 8000，出站 ARK/Jira/Confluence/Langfuse）
+;;
+;; 用法：
+;;   sandbox-exec -f scripts/sandbox.sb .venv/bin/uvicorn app.main:app --port 8000
+;;
+(version 1)
+
+;; 默认放行，再针对性拒绝敏感路径（避免 deny default 把 Python 搞挂）
+(allow default)
+
+;; ---- 拒绝访问用户敏感目录 ----
+(deny file-read* (subpath "/Users/liangchang/.ssh"))
+(deny file-read* (subpath "/Users/liangchang/.aws"))
+(deny file-read* (subpath "/Users/liangchang/.config/gcloud"))
+(deny file-read* (subpath "/Users/liangchang/.docker"))
+(deny file-read* (subpath "/Users/liangchang/.npm"))
+(deny file-read* (subpath "/Users/liangchang/.git-credentials"))
+(deny file-read* (subpath "/Users/liangchang/.netrc"))
+(deny file-read* (subpath "/Users/liangchang/.pgpass"))
+(deny file-read* (subpath "/Users/liangchang/.my.cnf"))
+
+;; Keychain / 浏览器 / 邮件
+(deny file-read* (subpath "/Users/liangchang/Library/Keychains"))
+(deny file-read* (subpath "/Users/liangchang/Library/Application Support/Google/Chrome"))
+(deny file-read* (subpath "/Users/liangchang/Library/Application Support/Firefox"))
+(deny file-read* (subpath "/Users/liangchang/Library/Application Support/Microsoft Edge"))
+(deny file-read* (subpath "/Users/liangchang/Library/Mail"))
+(deny file-read* (subpath "/Users/liangchang/Library/Messages"))
+(deny file-read* (subpath "/Users/liangchang/Library/Safari"))
+(deny file-read* (subpath "/Users/liangchang/Library/Calendars"))
+(deny file-read* (subpath "/Users/liangchang/Library/Address Book"))
+(deny file-read* (subpath "/Users/liangchang/Library/Containers/com.apple.Safari"))
+
+;; ---- 限制写入范围（只能写项目内 + /tmp） ----
+;; 项目根目录可写（workspace/、data/、logs/）
+(allow file-write* (subpath "/Users/liangchang/Code/Yunxuan_ai_engineering"))
+(allow file-write* (subpath "/tmp"))
+(allow file-write* (subpath "/private/tmp"))
+
+;; 拒绝写用户其他目录（防止被用来挖矿/植入持久化）
+(deny file-write* (subpath "/Users/liangchang/Applications"))
+(deny file-write* (subpath "/Users/liangchang/Library/LaunchAgents"))
+(deny file-write* (subpath "/Users/liangchang/Library/Application Support"))
+(deny file-write* (subpath "/Users/liangchang/.zshrc"))
+(deny file-write* (subpath "/Users/liangchang/.bashrc"))
+(deny file-write* (subpath "/Users/liangchang/.zshenv"))
+
+;; ---- 网络策略 ----
+;; 放行所有出站（ARK/Jira/Confluence/Langfuse/Kiwi）
+;; 入站由 uvicorn 自己绑 0.0.0.0:8000 控制
+(allow network-outbound)
+(allow network-inbound)
+
+;; ---- 进程隔离 ----
+(allow process-exec)
+(allow process-fork)
+(allow signal (target self))

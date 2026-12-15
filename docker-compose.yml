@@ -1,0 +1,96 @@
+version: "3.9"
+
+# ============================================================
+#  Yunxuan AI Engineering Platform - Docker Compose
+#  演示 / 生产环境使用
+# ============================================================
+
+services:
+  # ---- 主应用 ----
+  app:
+    build: .
+    container_name: yunxuan-ai-app
+    environment:
+      - DATABASE_URL=postgresql://yunxuan:yunxuan@postgres:5432/yunxuan_ai
+      - QDRANT_MODE=remote
+      - QDRANT_URL=http://qdrant:6333
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_ENABLED=true
+      - SANDBOX_RUNTIME=docker
+      - OBSERVABILITY_TRACING_BACKEND=langsmith
+    volumes:
+      - ./workspace:/app/workspace
+      - ./reports:/app/reports
+      - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock  # Docker-in-Docker for sandbox
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - qdrant
+      - redis
+    networks:
+      - yunxuan-network
+
+  # ---- PostgreSQL 数据库 ----
+  postgres:
+    image: postgres:16-alpine
+    container_name: yunxuan-postgres
+    environment:
+      - POSTGRES_USER=yunxuan
+      - POSTGRES_PASSWORD=yunxuan
+      - POSTGRES_DB=yunxuan_ai
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - yunxuan-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yunxuan -d yunxuan_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---- Qdrant 向量数据库 ----
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: yunxuan-qdrant
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    networks:
+      - yunxuan-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---- Redis 缓存 ----
+  redis:
+    image: redis:7-alpine
+    container_name: yunxuan-redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - yunxuan-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  redis_data:
+
+networks:
+  yunxuan-network:
+    driver: bridge

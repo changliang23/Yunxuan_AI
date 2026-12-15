@@ -1,0 +1,302 @@
+# Yunxuan AI Engineering Platform 配置
+#
+# 配置加载优先级（从低到高）：
+# 1. config.yaml
+# 2. .env 文件
+# 3. 系统环境变量
+#
+
+# ========== LLM 配置 ==========
+llm:
+  provider: "openai_compatible"
+  base_url: "${LLM_BASE_URL:-}"
+  api_key: "${LLM_API_KEY:-}"
+  model: "${LLM_MODEL:-gpt-4o-mini}"
+  temperature: 0.3
+  max_tokens: 4096
+
+# ========== Embedding 配置 ==========
+# 注意：embedding.dimension 是向量维度的唯一事实来源
+# vector_store.dimension 会自动同步到此值，无需单独配置
+embedding:
+  provider: "openai_compatible"
+  base_url: "${EMBEDDING_BASE_URL:-}"
+  api_key: "${EMBEDDING_API_KEY:-}"
+  model: "${EMBEDDING_MODEL:-text-embedding-3-small}"
+  dimension: ${EMBEDDING_DIMENSION:-1536}
+
+# ========== 向量数据库配置 ==========
+# 支持多 Provider 切换：qdrant | chroma | milvus | pgvector | weaviate
+vector_store:
+  provider: "${VECTOR_STORE_PROVIDER:-qdrant}"
+  default_collection: "${VECTOR_STORE_COLLECTION:-context_store}"
+  # dimension 自动同步自 embedding.dimension（唯一事实来源），无需单独配置
+  # 如需修改维度，请修改 embedding.dimension
+
+  # Qdrant 配置
+  qdrant:
+    mode: "${QDRANT_MODE:-local}"  # local | remote
+    path: "${QDRANT_PATH:-./data/qdrant}"
+    url: "${QDRANT_URL:-}"
+    api_key: "${QDRANT_API_KEY:-}"
+    collection: "${QDRANT_COLLECTION:-context_store}"
+    distance: "cosine"
+    default_top_k: ${QDRANT_TOP_K:-5}
+    default_score_threshold: ${QDRANT_SCORE_THRESHOLD:-0.3}
+
+# ========== 上下文 / RAG 配置 ==========
+context:
+  chunk_size: ${CONTEXT_CHUNK_SIZE:-1000}
+  chunk_overlap: ${CONTEXT_CHUNK_OVERLAP:-200}
+  min_chunk_size: ${CONTEXT_MIN_CHUNK_SIZE:-100}
+  default_document_source: "manual"
+  default_top_k: ${CONTEXT_TOP_K:-5}
+  default_score_threshold: ${CONTEXT_SCORE_THRESHOLD:-0.3}
+
+# ========== 工作流配置 ==========
+workflow:
+  hitl_requirement_check: true
+  hitl_decomposition_check: true
+  hitl_test_cases_check: true
+  hitl_final_check: true
+  skip_development: true
+  decomposition_temperature: 0.3
+  test_case_temperature: 0.3
+
+# ========== 数据库配置 ==========
+database:
+  url: "${DATABASE_URL:-sqlite:///./data/yunxuan_ai.db}"
+  echo: false
+
+# ========== Redis 配置 ==========
+redis:
+  url: "${REDIS_URL:-redis://localhost:6379/0}"
+  enabled: false
+
+# ========== 流水线配置 ==========
+pipeline:
+  docs_dir: "./docs"
+  workspace_dir: "./workspace"
+  tests_dir: "./tests_generated"
+  reports_dir: "./reports"
+  push_threshold: 0.9
+  max_fix_iterations: 3
+  stability_window_size: 5
+  golden_dataset_path: "./data/golden_cases.json"
+  golden_delta_tolerance: 0.1
+  human_checkpoints:
+    before_code_complete: true
+    before_security_pass: true
+    before_git_push: true
+    before_production_deploy: true
+
+# ========== Git 配置 ==========
+git:
+  remote_url: "${GIT_REMOTE_URL:-}"
+  token: "${GIT_TOKEN:-}"
+  branch_prefix: "ai-generated"
+
+# ========== CI/CD 配置 ==========
+ci:
+  platform: "github"  # github | gitlab
+  workflow_name: "yunxuan_ai_deploy.yml"
+  trigger_token: "${CI_TRIGGER_TOKEN:-}"
+
+# ========== 安全配置 ==========
+security:
+  enabled: true
+  input_security:
+    enabled: true
+  output_guard:
+    enabled: true
+  audit:
+    enabled: true
+    log_dir: "./data/audit_logs"
+  rate_limit:
+    enabled: false
+    requests_per_minute: 60
+
+# ========== 沙箱配置 ==========
+sandbox:
+  enabled: true
+  runtime: "docker"  # docker | local
+  image: "python:3.11-slim"
+  cpu_limit: 1.0
+  memory_limit_mb: 512
+  timeout_seconds: 300
+  network_enabled: false
+  network_allowlist: []
+
+# ========== 外部系统集成（顶层统一入口） ==========
+# 所有第三方工具的连接配置统一在这里，各模块共享使用
+integrations:
+  # Jira 配置（测试管理 / 任务管理 / 工作流 共享）
+  jira:
+    provider: "${JIRA_PROVIDER:-atlassian_cloud}"  # atlassian_cloud | server | datacenter
+    base_url: "${JIRA_BASE_URL:-https://lchang.atlassian.net}"
+    username: "${JIRA_USERNAME:-changliang23@gmail.com}"
+    api_token: "${JIRA_API_TOKEN:-}"
+    timeout: ${JIRA_TIMEOUT:-30.0}
+
+    # 项目默认值
+    default_project: "${JIRA_PROJECT_KEY:-AN}"
+    default_issue_type: "Story"
+    default_priority: "Medium"
+    epic_field_name: "Epic Name"
+
+    # Issue Type 名称（适配不同语言的 Jira 实例）
+    story_issue_type: "Story"
+    bug_issue_type: "Bug"
+    task_issue_type: "Task"
+    subtask_issue_type: "Sub-task"
+    epic_issue_type: "Epic"
+
+    # 状态流转名称
+    todo_status: "待办"
+    in_progress_status: "进行中"
+    done_status: "完成"
+    blocked_status: "阻塞"
+
+    # Bug 相关
+    bug_default_priority: "High"
+    bug_default_labels:
+      - "auto-generated"
+      - "test-failure"
+    bug_resolve_transition: "完成"
+
+    # 任务拆解默认优先级
+    default_story_priority: "Medium"
+    default_subtask_priority: "Medium"
+    default_epic_priority: "Medium"
+
+  # Confluence 配置（需求文档 / 测试报告 / 知识库 共享）
+  confluence:
+    provider: "${CONFLUENCE_PROVIDER:-atlassian_cloud}"  # atlassian_cloud | server | datacenter
+    base_url: "${CONFLUENCE_BASE_URL:-https://lchang.atlassian.net/wiki}"
+    username: "${CONFLUENCE_USERNAME:-changliang23@gmail.com}"
+    api_token: "${CONFLUENCE_API_TOKEN:-}"
+    timeout: ${CONFLUENCE_TIMEOUT:-30.0}
+    context_path: "/wiki"
+
+    # 空间默认值
+    default_space: "${CONFLUENCE_SPACE_KEY:-AINative}"
+    default_parent_page_id: "${CONFLUENCE_PARENT_PAGE_ID:-48267439}"
+    enabled: "${CONFLUENCE_ENABLED:-true}"
+
+    # 文档配置
+    report_title_prefix: "[测试报告] "
+    requirement_doc_template: "default"
+
+  # 禅道 (ZenTao) 配置 — 可选，默认关闭
+  # 启用后可同时替代 Jira（任务/Bug）和 Confluence（文档）
+  # zentao:
+  #   base_url: "${ZENTAO_BASE_URL:-http://localhost:8081}"
+  #   username: "${ZENTAO_USERNAME:-root}"
+  #   password: "${ZENTAO_PASSWORD:-Admin123456}"
+  #   timeout: ${ZENTAO_TIMEOUT:-30.0}
+  #
+  #   # 产品/项目默认值（填 ID 或名称）
+  #   default_product: "${ZENTAO_DEFAULT_PRODUCT:-}"
+  #   default_project: "${ZENTAO_DEFAULT_PROJECT:-}"
+  #   default_execution: "${ZENTAO_DEFAULT_EXECUTION:-}"
+  #
+  #   # 需求/任务 默认配置
+  #   default_story_pri: 3
+  #   default_task_pri: 3
+  #   default_story_category: "feature"
+  #
+  #   # Bug 默认配置
+  #   bug_default_severity: 3
+  #   bug_default_pri: 2
+  #   bug_default_type: "codeerror"
+  #
+  #   # 文档配置
+  #   doc_default_type: "html"
+  #   report_title_prefix: "[测试报告] "
+  #
+  #   # 功能开关
+  #   enabled: "${ZENTAO_ENABLED:-false}"
+
+# ========== 测试管理配置 ==========
+# 支持多 Provider 切换：kiwi | testrail | zephyr | testlink | polarion
+test_management:
+  enabled: true
+  provider: "${TEST_MANAGEMENT_PROVIDER:-kiwi}"
+
+  # 通用默认值
+  default_product: "${TEST_MANAGEMENT_PRODUCT:-Yunxuan AI Platform}"
+  default_version: "${TEST_MANAGEMENT_VERSION:-0.1.0}"
+  default_build: "${TEST_MANAGEMENT_BUILD:-build-001}"
+  default_category: "${TEST_MANAGEMENT_CATEGORY:-General}"
+
+  # 自动化配置
+  auto_create_bugs: true
+  auto_sync_results: true
+  auto_upload_report: true
+
+  # ===== Provider 配置 =====
+  # Kiwi TCMS (默认)
+  kiwi:
+    url: "${KIWI_URL:-http://127.0.0.1:8080}"
+    username: "${KIWI_USERNAME:-admin}"
+    password: "${KIWI_PASSWORD:-admin}"
+    use_ssl: false
+    timeout: ${KIWI_TIMEOUT:-30.0}
+
+    # 默认值
+    default_product: "${KIWI_DEFAULT_PRODUCT:-}"
+    default_version: "${KIWI_DEFAULT_VERSION:-}"
+    default_build: "${KIWI_DEFAULT_BUILD:-}"
+    default_category: "${KIWI_DEFAULT_CATEGORY:-General}"
+    default_plan_type: "Regression"
+    default_case_priority: "p3"
+    default_case_status: "confirmed"
+
+    # 状态/优先级 ID 映射（fallback 默认值，运行时动态查询优先）
+    status_map:
+      idle: 1
+      running: 2
+      passed: 4
+      failed: 5
+      blocked: 6
+      skipped: 3
+      error: 7
+    case_status_map:
+      draft: 1
+      review: 3
+      confirmed: 2
+      rejected: 4
+    priority_map:
+      p1: 1
+      p2: 2
+      p3: 3
+      p4: 4
+      p5: 5
+
+  # TestRail (预留)
+  # testrail:
+  #   url: ""
+  #   username: ""
+  #   api_token: ""
+  #   project_id: 0
+
+  # Zephyr Scale (预留)
+  # zephyr:
+  #   url: ""
+  #   api_token: ""
+  #   project_key: ""
+
+# ========== 可观测性配置 ==========
+observability:
+  tracing_enabled: true
+  # 追踪后端: noop | console | langsmith | langfuse | otel
+  tracing_backend: "langfuse"
+  service_name: "yunxuan-ai-engineering"
+
+  # Langfuse 配置（Token 用量 / 成本观测）
+  # 凭证从本配置文件读取，不依赖环境变量
+  langfuse:
+    enabled: true
+    public_key: "pk-lf-REDACTED"
+    secret_key: "sk-lf-REDACTED"
+    host: "https://cloud.langfuse.com"

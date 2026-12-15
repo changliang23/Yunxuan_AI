@@ -1,0 +1,29 @@
+# Kiwi TCMS 12.4 依赖（M2 Mac 本地运行，不含 uWSGI）
+# 基于 Kiwi TCMS v12.4 官方 requirements
+
+allpairspy==2.5.0
+bleach==6.0.0
+bleach-allowlist==1.0.3
+Django==4.2.2
+django-attachments==1.11
+django-colorfield==0.8.0
+django-contrib-comments==2.2.0
+django-extensions==3.2.1
+django-grappelli==3.0.6
+django-guardian==2.4.0
+django-modern-rpc==0.12.1
+django-simple-captcha==0.5.17
+django-simple-history==3.3.0
+django-tree-queries==0.14.0
+django-uuslug==2.0.0
+django-vinaigrette==2.0.1
+jira==3.5.1
+Markdown==3.4.3
+PyGithub==1.58.2
+Pygments==2.15.1
+python-bugzilla==3.2.0
+python-gitlab==3.14.0
+python-redmine==2.4.0
+topicaxis-opengraph==0.5
+tzdata==2023.3
+psycopg2-binary==2.9.9

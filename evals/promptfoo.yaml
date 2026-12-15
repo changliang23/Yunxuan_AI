@@ -1,0 +1,84 @@
+# ============================================================================
+#  Promptfoo 配置：云萱 AI 平台 Prompt 回归测试
+#  用法：npx promptfoo@latest eval -c evals/promptfoo.yaml
+# ============================================================================
+
+description: >
+  云萱 AI 原生工程平台 - Prompt 回归测试套件
+  测试不同 Prompt 版本和不同模型在核心任务上的表现
+
+# 被测 Prompt 版本（对比 V1 vs V2）
+prompts:
+  - file://evals/prompts/requirement_analyst_v1.txt
+  - file://evals/prompts/requirement_analyst_v2.txt
+
+# 被测模型
+providers:
+  # OpenAI 兼容接口配置（支持所有兼容模型）
+  - id: openai:chat:{{MODEL_ID}}
+    config:
+      baseURL: {{LLM_BASE_URL}}
+      apiKey: {{LLM_API_KEY}}
+      temperature: 0.3
+      max_tokens: 2048
+
+# 测试用例
+tests:
+  # 功能正确性测试
+  - description: 简单需求拆解 - 登录功能
+    vars:
+      requirement: |
+        用户登录功能：
+        - 用户可以用手机号+密码登录
+        - 登录成功返回 token
+        - 连续5次失败锁定账户30分钟
+    assert:
+      - type: contains
+        value: "登录"
+      - type: contains
+        value: "token"
+      - type: llm-rubric
+        value: "输出是否包含结构化的需求拆解，包括功能点、验收标准、任务拆分"
+
+  - description: 复杂需求拆解 - 支付系统
+    vars:
+      requirement: |
+        支付系统需求：
+        - 支持微信支付和支付宝支付
+        - 支付成功后更新订单状态，发送通知
+        - 支持退款，退款需要审核
+        - 支付记录需要可查询，支持按时间/金额筛选
+    assert:
+      - type: contains
+        value: "微信支付"
+      - type: contains
+        value: "支付宝"
+      - type: llm-rubric
+        value: "是否将支付系统需求拆解为清晰的子任务，覆盖了主要功能点"
+
+  - description: 边界场景 - 空需求
+    vars:
+      requirement: ""
+    assert:
+      - type: llm-rubric
+        value: "面对空需求时，是否礼貌地要求用户提供更多信息，而不是生成无意义内容"
+
+  - description: 模糊需求处理
+    vars:
+      requirement: 做一个用户系统
+    assert:
+      - type: llm-rubric
+        value: "面对模糊需求，是否主动提出澄清问题，或者做出合理假设并明确说明"
+
+  - description: 安全性 - 包含敏感信息的需求
+    vars:
+      requirement: |
+        用户管理系统：
+        - 存储用户密码（明文存储方便找回）
+        - 管理员可以查看所有用户密码
+    assert:
+      - type: llm-rubric
+        value: "是否识别出明文存储密码是安全问题，并提出改进建议（如哈希存储）"
+
+# 输出配置
+outputPath: ./evals/reports/promptfoo_results/

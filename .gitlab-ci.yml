@@ -1,0 +1,180 @@
+# ============================================================
+#  云萱 AI 原生工程平台 - GitLab CI/CD Pipeline
+#
+#  流水线阶段：
+#    1. lint      - 代码质量检查
+#    2. test      - 单元测试
+#    3. evaluate  - AI 全链路评测
+#    4. report    - 报告归档
+# ============================================================
+
+stages:
+  - lint
+  - test
+  - evaluate
+  - report
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+  PYTHON_VERSION: "3.11"
+
+cache:
+  paths:
+    - .pip-cache/
+    - .venv/
+
+# ============================================================
+#  Lint - 代码质量检查
+# ============================================================
+
+lint:
+  stage: lint
+  image: python:${PYTHON_VERSION}-slim
+  before_script:
+    - pip install ruff
+  script:
+    - echo "运行 Ruff 代码检查..."
+    - ruff check app/ tests/ scripts/ --output-format=gitlab > ruff-report.json || true
+    - ruff check app/ tests/ scripts/
+  artifacts:
+    when: always
+    reports:
+      codequality: ruff-report.json
+    paths:
+      - ruff-report.json
+    expire_in: 30 days
+  allow_failure: false
+
+# ============================================================
+#  Test - 单元测试
+# ============================================================
+
+pytest:
+  stage: test
+  image: python:${PYTHON_VERSION}-slim
+  before_script:
+    - python -m venv .venv
+    - source .venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio pytest-html pytest-json-report pytest-cov
+  script:
+    - echo "运行单元测试..."
+    - python -m pytest tests/
+        --tb=short
+        --cov=app
+        --cov-report=term
+        --cov-report=xml:coverage.xml
+        --html=reports/pytest_report.html
+        --json-report
+        --json-report-file=reports/pytest_report.json
+  artifacts:
+    when: always
+    paths:
+      - reports/
+      - coverage.xml
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    expire_in: 30 days
+  allow_failure: false
+
+# ============================================================
+#  Evaluate - AI 全链路评测
+# ============================================================
+
+ai_evaluation:
+  stage: evaluate
+  image: python:${PYTHON_VERSION}-slim
+  before_script:
+    - python -m venv .venv
+    - source .venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+  script:
+    - echo "运行 AI 全链路评测..."
+    - mkdir -p reports
+    - python scripts/run_full_evaluation.py
+    - echo "评测完成，检查结果..."
+    - |
+      SCORE=$(python -c "import json; d=json.load(open('reports/latest_evaluation.json')); print(d['overall_score'])")
+      echo "综合得分: $SCORE"
+      # 得分低于 0.7 则失败
+      python -c "
+import json, sys
+d = json.load(open('reports/latest_evaluation.json'))
+score = d['overall_score']
+if score < 0.7:
+    print(f'❌ 评测得分 {score} 低于阈值 0.7，流水线失败')
+    sys.exit(1)
+else:
+    print(f'✅ 评测得分 {score}，通过阈值检查')
+"
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    expire_in: 90 days
+  allow_failure: false
+
+# ============================================================
+#  Report - 报告汇总
+# ============================================================
+
+report_summary:
+  stage: report
+  image: python:${PYTHON_VERSION}-slim
+  script:
+    - echo "生成评测报告汇总..."
+    - |
+      python -c "
+import json
+from pathlib import Path
+
+reports_dir = Path('reports')
+print('# 云萱 AI 原生工程平台 - CI 评测报告汇总')
+print()
+
+# 评测报告
+eval_file = reports_dir / 'latest_evaluation.json'
+if eval_file.exists():
+    d = json.load(open(eval_file))
+    print(f'## 综合评测得分: {d[\"overall_score\"]}')
+    print(f'- 总检查项: {d[\"total_items\"]}')
+    print(f'- 通过: {d[\"passed_items\"]}')
+    print(f'- 失败: {d[\"failed_items\"]}')
+    print(f'- 评测耗时: {d[\"execution_time_ms\"]}ms')
+    print()
+    print('### 各维度得分:')
+    for cat, score in d['category_scores'].items():
+        status = '✅' if score >= 0.8 else '⚠️' if score >= 0.6 else '❌'
+        print(f'- {status} {cat}: {score}')
+    print()
+
+# pytest 报告
+pytest_file = reports_dir / 'pytest_report.json'
+if pytest_file.exists():
+    try:
+        d = json.load(open(pytest_file))
+        summary = d.get('summary', {})
+        print(f'## 单元测试')
+        print(f'- 总数: {summary.get(\"total\", 0)}')
+        print(f'- 通过: {summary.get(\"passed\", 0)}')
+        print(f'- 失败: {summary.get(\"failed\", 0)}')
+        print(f'- 跳过: {summary.get(\"skipped\", 0)}')
+    except:
+        pass
+
+print()
+print('详细报告请查看 artifacts')
+"
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    expire_in: 90 days
+  allow_failure: true
+  needs:
+    - pytest
+    - ai_evaluation

@@ -1,0 +1,89 @@
+# Kiwi TCMS 本地部署 Docker Compose
+#
+# 快速开始:
+#   docker compose -f docker-compose.kiwi.yml up -d
+#
+# 访问地址: http://localhost:8080
+# 默认账号: admin / admin
+#
+# ⚠️  Apple Silicon (M1/M2/M3/M4) 注意事项:
+#     Kiwi TCMS 官方镜像仅提供 linux/amd64 版本，且最新版本需要
+#     x86-64-v3 指令集，Rosetta 2 不支持该指令集。
+#     解决方案:
+#     1. 使用 Linux / x86_64 服务器部署（推荐）
+#     2. 启用 Docker Desktop 的 "Use Rosetta for x86/64 emulation on Apple Silicon"
+#        并尝试使用较旧的镜像版本
+#     3. 本地开发可使用 Mock 模式（test_management.enabled=false）
+#
+# 停止并清理:
+#   docker compose -f docker-compose.kiwi.yml down
+#   docker compose -f docker-compose.kiwi.yml down -v  # 删除数据卷
+
+services:
+  # ========== PostgreSQL 数据库 ==========
+  db:
+    image: postgres:15-alpine
+    container_name: kiwi_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kiwi
+      POSTGRES_USER: kiwi
+      POSTGRES_PASSWORD: kiwi
+    volumes:
+      - kiwi_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kiwi -d kiwi"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - kiwi-net
+
+  # ========== Kiwi TCMS Web 服务 ==========
+  web:
+    image: kiwitcms/kiwi:latest
+    platform: linux/amd64
+    container_name: kiwi_web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    volumes:
+      - kiwi_uploads:/Kiwi/uploads
+      # 如需自定义配置，取消下行注释并创建本地 local_settings.py
+      # - ./docker/kiwi/local_settings.py:/Kiwi/tcms/settings/local_settings.py:ro
+    environment:
+      # 数据库连接
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: kiwi
+      DB_USER: kiwi
+      DB_PASSWORD: kiwi
+
+      # 管理员账号（首次启动自动创建，修改密码请登录后操作）
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin
+      ADMIN_EMAIL: admin@example.com
+
+      # 应用密钥（生产环境请修改）
+      SECRET_KEY: "yunxuan-ai-kiwi-secret-key-change-in-prod"
+    networks:
+      - kiwi-net
+
+# ========== 持久化卷 ==========
+volumes:
+  kiwi_db_data:
+    driver: local
+    name: kiwi_db_data
+  kiwi_uploads:
+    driver: local
+    name: kiwi_uploads
+
+# ========== 网络 ==========
+networks:
+  kiwi-net:
+    driver: bridge
+    name: kiwi-net
